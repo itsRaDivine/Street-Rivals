@@ -1,0 +1,43 @@
+name: Build Android APK
+on:
+  push:
+    branches: [main, master]
+    paths-ignore: ["*.zip", "README.md"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    container:
+      image: barichello/godot-ci:4.3
+    steps:
+      - uses: actions/checkout@v4
+      - name: Export APK
+        run: |
+          export HOME=/root
+          mkdir -p build
+          godot --headless --import || true
+          godot --headless --verbose --export-debug "Android Debug" build/street-rivals.apk
+          ls -la build
+      - uses: actions/upload-artifact@v4
+        with:
+          name: street-rivals-apk
+          path: build/street-rivals.apk
+
+  release:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: street-rivals-apk
+      - name: Publish to Releases (phone download)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete latest --yes --cleanup-tag --repo "$GITHUB_REPOSITORY" || true
+          gh release create latest street-rivals.apk --repo "$GITHUB_REPOSITORY" \
+            --title "Street Rivals (latest build)" --notes "Install this APK on Android."

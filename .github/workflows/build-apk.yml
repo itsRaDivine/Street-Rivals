@@ -2,7 +2,7 @@ name: Build Android APK
 on:
   push:
     branches: [main, master]
-    paths-ignore: ["*.zip", "README.md"]
+    paths-ignore: ["*.zip", "README.md", "docs/**"]
   workflow_dispatch:
 
 permissions:
@@ -12,20 +12,21 @@ jobs:
   build:
     runs-on: ubuntu-latest
     container:
-      image: barichello/godot-ci:4.3
+      image: barichello/godot-ci:4.7.2
     steps:
       - uses: actions/checkout@v4
       - name: Export APK
         run: |
           export HOME=/root
-          mkdir -p build
+          sed -i 's/gradle_build\/use_gradle_build=true/gradle_build\/use_gradle_build=false/' export_presets.cfg
+          mkdir -p export
           godot --headless --import || true
-          godot --headless --verbose --export-debug "Android Debug" build/street-rivals.apk
-          ls -la build
+          godot --headless --verbose --export-debug "Android" export/game.apk
+          ls -la export
       - uses: actions/upload-artifact@v4
         with:
-          name: street-rivals-apk
-          path: build/street-rivals.apk
+          name: game-apk
+          path: export/game.apk
 
   release:
     needs: build
@@ -33,11 +34,11 @@ jobs:
     steps:
       - uses: actions/download-artifact@v4
         with:
-          name: street-rivals-apk
-      - name: Publish to Releases (phone download)
+          name: game-apk
+      - name: Publish to Releases
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release delete latest --yes --cleanup-tag --repo "$GITHUB_REPOSITORY" || true
-          gh release create latest street-rivals.apk --repo "$GITHUB_REPOSITORY" \
-            --title "Street Rivals (latest build)" --notes "Install this APK on Android."
+          gh release create latest game.apk --repo "$GITHUB_REPOSITORY" \
+            --title "Latest build" --notes "Android APK"
